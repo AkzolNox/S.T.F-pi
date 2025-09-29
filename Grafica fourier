@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Serie de Fourier - Coseno Truncado</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/plotly.js/2.26.0/plotly.min.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            color: white;
+        }
+        .container {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 15px;
+            padding: 30px;
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.1);
+            backdrop-filter: blur(10px);
+            color: #333;
+        }
+        .controls {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 20px;
+            margin-bottom: 30px;
+            padding: 20px;
+            background: linear-gradient(45deg, #f0f2f5, #e8eaf6);
+            border-radius: 12px;
+            box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.05);
+        }
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+        }
+        .control-group label {
+            font-weight: 600;
+            color: #2c3e50;
+            font-size: 14px;
+        }
+        .slider {
+            width: 200px;
+            height: 6px;
+            border-radius: 3px;
+            background: linear-gradient(90deg, #ff6b6b, #4ecdc4);
+            outline: none;
+            opacity: 0.8;
+            transition: opacity 0.3s;
+        }
+        .slider:hover {
+            opacity: 1;
+        }
+        .value-display {
+            background: #3498db;
+            color: white;
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-weight: bold;
+            font-size: 14px;
+            min-width: 40px;
+            text-align: center;
+        }
+        .plot-container {
+            height: 600px;
+            margin: 20px 0;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+        }
+        .info-panel {
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+            padding: 20px;
+            border-radius: 12px;
+            margin-top: 20px;
+        }
+        .formula {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 15px;
+            border-radius: 8px;
+            font-family: 'Courier New', monospace;
+            margin: 10px 0;
+            border-left: 4px solid #4ecdc4;
+        }
+        h1, h2 {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+        h1 {
+            color: #2c3e50;
+            font-size: 2.2em;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.1);
+        }
+        .legend {
+            display: flex;
+            justify-content: center;
+            gap: 30px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 16px;
+            background: rgba(255, 255, 255, 0.9);
+            border-radius: 20px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+        }
+        .legend-color {
+            width: 20px;
+            height: 4px;
+            border-radius: 2px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🌊 Serie de Fourier - Coseno Truncado</h1>
+        
+        <div class="legend">
+            <div class="legend-item">
+                <div class="legend-color" style="background: #e74c3c;"></div>
+                <span><strong>Función Original</strong> (x(t))</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background: #3498db;"></div>
+                <span><strong>Aproximación de Fourier</strong></span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background: #2ecc71;"></div>
+                <span><strong>Función Extendida</strong> (periódica)</span>
+            </div>
+        </div>
+        
+        <div class="controls">
+            <div class="control-group">
+                <label>Número de Términos (N)</label>
+                <input type="range" id="nTerms" class="slider" min="1" max="50" value="10">
+                <div class="value-display" id="nTermsValue">10</div>
+            </div>
+            <div class="control-group">
+                <label>Número de Períodos</label>
+                <input type="range" id="periods" class="slider" min="1" max="5" value="3">
+                <div class="value-display" id="periodsValue">3</div>
+            </div>
+        </div>
+        
+        <div class="plot-container" id="plot"></div>
+        
+        <div class="info-panel">
+            <h2>📊 Información de la Serie</h2>
+            <div class="formula" id="seriesInfo">
+                Cargando información de la serie...
+            </div>
+            <div id="coefficients"></div>
+        </div>
+    </div>
+
+    <script>
+        // Función para calcular los coeficientes de Fourier
+        function calculateCoefficients(n) {
+            const coefficients = [];
+            
+            // a0
+            const a0 = 2/Math.PI;
+            coefficients.push({n: 0, an: a0, bn: 0});
+            
+            // a1
+            coefficients.push({n: 1, an: 0.5, bn: 0});
+            
+            // Para n >= 2
+            for (let k = 2; k <= n; k++) {
+                let an = 0;
+                
+                if (k % 2 === 0) {
+                    // n par
+                    const term1 = Math.sin((k+1)*Math.PI/2) / (k+1);
+                    const term2 = Math.sin((k-1)*Math.PI/2) / (k-1);
+                    an = (term1 + term2) / Math.PI;
+                } else {
+                    // n impar
+                    const term1 = Math.sin((k+1)*Math.PI/2) / (k+1);
+                    const term2 = Math.sin((k-1)*Math.PI/2) / (k-1);
+                    an = (term1 + term2) / Math.PI;
+                }
+                
+                coefficients.push({n: k, an: an, bn: 0});
+            }
+            
+            return coefficients;
+        }
+        
+        // Función original
+        function originalFunction(t) {
+            const tMod = ((t % (2*Math.PI)) + 2*Math.PI) % (2*Math.PI);
+            const tShifted = tMod > Math.PI ? tMod - 2*Math.PI : tMod;
+            
+            if (tShifted > -Math.PI/2 && tShifted < Math.PI/2) {
+                return Math.cos(tShifted);
+            }
+            return 0;
+        }
+        
+        // Serie de Fourier
+        function fourierSeries(t, coefficients) {
+            let result = coefficients[0].an / 2; // a0/2
+            
+            for (let i = 1; i < coefficients.length; i++) {
+                const coeff = coefficients[i];
+                result += coeff.an * Math.cos(coeff.n * t) + coeff.bn * Math.sin(coeff.n * t);
+            }
+            
+            return result;
+        }
+        
+        // Función extendida periódicamente
+        function extendedFunction(t) {
+            const period = 2 * Math.PI;
+            const tMod = ((t % period) + period) % period;
+            const tShifted = tMod > Math.PI ? tMod - period : tMod;
+            
+            if (tShifted > -Math.PI/2 && tShifted < Math.PI/2) {
+                return Math.cos(tShifted);
+            }
+            return 0;
+        }
+        
+        // Actualizar gráfica
+        function updatePlot() {
+            const nTerms = parseInt(document.getElementById('nTerms').value);
+            const periods = parseInt(document.getElementById('periods').value);
+            
+            const coefficients = calculateCoefficients(nTerms);
+            
+            // Generar datos
+            const tRange = [];
+            const originalData = [];
+            const fourierData = [];
+            const extendedData = [];
+            
+            const start = -Math.PI * periods;
+            const end = Math.PI * periods;
+            const step = (end - start) / 2000;
+            
+            for (let t = start; t <= end; t += step) {
+                tRange.push(t);
+                originalData.push(originalFunction(t));
+                fourierData.push(fourierSeries(t, coefficients));
+                extendedData.push(extendedFunction(t));
+            }
+            
+            const traces = [
+                {
+                    x: tRange,
+                    y: originalData,
+                    type: 'scatter',
+                    mode: 'lines',
+                    name: 'Función Original',
+                    line: {color: '#e74c3c', width: 3},
+                    hovertemplate: 'x(t) = %{y:.3f}<br>t = %{x:.3f}<extra></extra>'
+                },
+                {
+                    x: tRange,
+                    y: fourierData,
+                    type: 'scatter',
+                    mode: 'lines',
+                    name: `Aproximación Fourier (N=${nTerms})`,
+                    line: {color: '#3498db', width: 2, dash: 'dash'},
+                    hovertemplate: 'Aproximación = %{y:.3f}<br>t = %{x:.3f}<extra></extra>'
+                },
+                {
+                    x: tRange,
+                    y: extendedData,
+                    type: 'scatter',
+                    mode: 'lines',
+                    name: 'Extensión Periódica',
+                    line: {color: '#2ecc71', width: 1, dash: 'dot'},
+                    opacity: 0.7,
+                    hovertemplate: 'Periódica = %{y:.3f}<br>t = %{x:.3f}<extra></extra>'
+                }
+            ];
+            
+            const layout = {
+                title: {
+                    text: `Serie de Fourier con ${nTerms} términos`,
+                    font: {size: 18, color: '#2c3e50'}
+                },
+                xaxis: {
+                    title: 't (radianes)',
+                    gridcolor: '#ecf0f1',
+                    tickformat: '.2f'
+                },
+                yaxis: {
+                    title: 'Amplitud',
+                    gridcolor: '#ecf0f1',
+                    range: [-1.5, 1.5]
+                },
+                plot_bgcolor: '#fafafa',
+                paper_bgcolor: 'white',
+                font: {family: 'Segoe UI', color: '#2c3e50'},
+                hovermode: 'x unified',
+                legend: {
+                    x: 0,
+                    y: 1,
+                    bgcolor: 'rgba(255, 255, 255, 0.9)',
+                    bordercolor: '#bdc3c7',
+                    borderwidth: 1
+                }
+            };
+            
+            Plotly.newPlot('plot', traces, layout, {responsive: true});
+            
+            // Actualizar información
+            updateSeriesInfo(coefficients);
+        }
+        
+        // Actualizar información de la serie
+        function updateSeriesInfo(coefficients) {
+            const nTerms = coefficients.length - 1;
+            
+            let seriesText = `x(t) ≈ ${(coefficients[0].an/2).toFixed(4)}`;
+            
+            for (let i = 1; i < Math.min(6, coefficients.length); i++) {
+                const coeff = coefficients[i];
+                if (Math.abs(coeff.an) > 0.001) {
+                    seriesText += ` + ${coeff.an.toFixed(4)}cos(${i}t)`;
+                }
+                if (Math.abs(coeff.bn) > 0.001) {
+                    seriesText += ` + ${coeff.bn.toFixed(4)}sin(${i}t)`;
+                }
+            }
+            
+            if (coefficients.length > 6) {
+                seriesText += ' + ...';
+            }
+            
+            document.getElementById('seriesInfo').innerHTML = seriesText;
+            
+            // Mostrar algunos coeficientes
+            let coeffText = '<h3>Coeficientes principales:</h3><div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px;">';
+            for (let i = 0; i < Math.min(10, coefficients.length); i++) {
+                const coeff = coefficients[i];
+                coeffText += `<div style="background: rgba(255,255,255,0.1); padding: 10px; border-radius: 5px;">`;
+                if (i === 0) {
+                    coeffText += `a₀ = ${coeff.an.toFixed(6)}`;
+                } else {
+                    coeffText += `a₍${i}₎ = ${coeff.an.toFixed(6)}`;
+                }
+                coeffText += `</div>`;
+            }
+            coeffText += '</div>';
+            
+            document.getElementById('coefficients').innerHTML = coeffText;
+        }
+        
+        // Event listeners
+        document.getElementById('nTerms').addEventListener('input', function() {
+            document.getElementById('nTermsValue').textContent = this.value;
+            updatePlot();
+        });
+        
+        document.getElementById('periods').addEventListener('input', function() {
+            document.getElementById('periodsValue').textContent = this.value;
+            updatePlot();
+        });
+        
+        // Inicializar
+        updatePlot();
+    </script>
+</body>
+</html>
